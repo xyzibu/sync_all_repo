@@ -2,11 +2,11 @@ name: Sync Forks
 
 on:
   schedule:
-    - cron: '0 2 * * *' # 每天 UTC 2 点运行，可自行调整
+    - cron: '0 2 * * *' # 每天 UTC 2 点运行
   workflow_dispatch: # 支持手动触发
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   sync:
@@ -19,13 +19,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
           while IFS= read -r fork_repo || [ -n "$fork_repo" ]; do
             # 跳过空行
             [ -z "$fork_repo" ] && continue
             echo "=== Processing $fork_repo ==="
 
-            # 获取上游仓库名（Fork 的 parent）
-            # 因为你的 Fork 是上游的直接 fork，parent 就是上游
+            # 获取上游仓库名
             UPSTREAM=$(gh api "repos/$fork_repo" --jq '.parent.full_name')
             if [ -z "$UPSTREAM" ] || [ "$UPSTREAM" = "null" ]; then
               echo "  -> Cannot determine upstream for $fork_repo, skipping."
@@ -33,11 +35,30 @@ jobs:
             fi
             echo "  Upstream: $UPSTREAM"
 
-            # 获取上游仓库的所有分支名
-            BRANCHES=$(gh api "repos/$UPSTREAM/branches" --paginate --jq '.[].name')
+            # 使用 gh auth setup-git 配置认证，以便后续使用 git push
+            gh auth setup-git
 
-            for branch in $BRANCHES; do
-              echo "  Syncing branch: $branch"
-              gh repo sync "$fork_repo" -b "$branch" || echo "  -> Sync failed for $branch"
+            # 在临时目录克隆你的 Fork 仓库
+            TMP_DIR=$(mktemp -d)
+            git clone "https://github.com/$fork_repo.git" "$TMP_DIR" -q
+            cd "$TMP_DIR"
+
+            # 添加上游仓库
+            git remote add upstream "https://github.com/$UPSTREAM.git"
+            git fetch upstream --prune -q
+
+            # 遍历上游的所有分支
+            for branch in $(git ls-remote --heads upstream | sed 's#.*refs/heads/##'); do
+              echo "  Processing branch: $branch"
+              
+              # 将上游分支直接推送到你的 Fork 仓库。
+              # 如果 Fork 里没有该分支，git push 会自动创建；如果有，则尝试 fast-forward 更新。
+              # 使用 --force-with-lease 确保安全：如果远端分支包含了本地没有的提交（比如你的手动修改），推送会失败，保护你的代码。
+              git push origin "upstream/$branch:refs/heads/$branch" --force-with-lease -q || echo "  -> Failed to sync branch $branch"
             done
+
+            # 清理临时目录
+            cd - > /dev/null
+            rm -rf "$TMP_DIR"
+
           done < repos.txt
