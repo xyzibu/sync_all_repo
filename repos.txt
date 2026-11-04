@@ -1,0 +1,8 @@
+xyzibu/twscrape
+xyzibu/WeQ
+xyzibu/wechat-feed
+xyzibu/WeChatDataAnalysis
+xyzibu/clash
+xyzibu/fomomo
+xyzibu/wcdb-key-tool
+xyzibu/AlphaGPT
