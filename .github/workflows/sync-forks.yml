@@ -1,0 +1,43 @@
+name: Sync Forks
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # 每天 UTC 2 点运行，可自行调整
+  workflow_dispatch: # 支持手动触发
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout management repo
+        uses: actions/checkout@v4
+
+      - name: Sync each fork
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          while IFS= read -r fork_repo || [ -n "$fork_repo" ]; do
+            # 跳过空行
+            [ -z "$fork_repo" ] && continue
+            echo "=== Processing $fork_repo ==="
+
+            # 获取上游仓库名（Fork 的 parent）
+            # 因为你的 Fork 是上游的直接 fork，parent 就是上游
+            UPSTREAM=$(gh api "repos/$fork_repo" --jq '.parent.full_name')
+            if [ -z "$UPSTREAM" ] || [ "$UPSTREAM" = "null" ]; then
+              echo "  -> Cannot determine upstream for $fork_repo, skipping."
+              continue
+            fi
+            echo "  Upstream: $UPSTREAM"
+
+            # 获取上游仓库的所有分支名
+            BRANCHES=$(gh api "repos/$UPSTREAM/branches" --paginate --jq '.[].name')
+
+            for branch in $BRANCHES; do
+              echo "  Syncing branch: $branch"
+              gh repo sync "$fork_repo" -b "$branch" || echo "  -> Sync failed for $branch"
+            done
+          done < repos.txt
