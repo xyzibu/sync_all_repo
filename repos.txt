@@ -7,3 +7,4 @@ xyzibu/fomomo
 xyzibu/wcdb-key-tool
 xyzibu/AlphaGPT
 xyzibu/dsh-purge
+xyzibu/jailbreaks
