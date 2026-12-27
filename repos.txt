@@ -8,3 +8,4 @@ xyzibu/wcdb-key-tool
 xyzibu/AlphaGPT
 xyzibu/dsh-purge
 xyzibu/jailbreaks
+xyzibu/deepseek-harness-uncensored
